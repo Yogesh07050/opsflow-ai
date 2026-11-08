@@ -1,0 +1,90 @@
+{
+  "voice": "en-US-AndrewMultilingualNeural",
+  "rate": "+7%",
+  "scenes": [
+    {
+      "id": "intro",
+      "lead_in_seconds": 1.2,
+      "tail_seconds": 1.4,
+      "text": "Every week, your team sends the same requests. A new laptop. A client dinner. A vendor that needs setting up."
+    },
+    {
+      "id": "problem",
+      "tail_seconds": 1.2,
+      "text": "They land in email threads and spreadsheets. And when a generic AI gets involved, it will happily approve anything, with nobody accountable."
+    },
+    {
+      "id": "logo",
+      "lead_in_seconds": 0.8,
+      "tail_seconds": 1.4,
+      "text": "Meet OpsFlow AI. Operations automation that keeps people in charge."
+    },
+    {
+      "id": "workspace-intro",
+      "tail_seconds": 1.0,
+      "text": "It starts with a workspace for your organisation. Owners, admins, managers and employees each see exactly what their role allows, enforced on the server, not just in the interface."
+    },
+    {
+      "id": "requests-new",
+      "tail_seconds": 1.0,
+      "text": "An employee raises a purchase request and drops in the supplier's quote. The document is stored privately, read page by page, and OCR kicks in for scans."
+    },
+    {
+      "id": "requests-detail",
+      "tail_seconds": 1.2,
+      "text": "Within seconds the request is enriched. The AI summarises it, classifies it, and extracts the vendor, the total and the date from the quote, each with a confidence score and the evidence behind it. Then deterministic rules take over: the quote total is checked against the request, the category against policy, and the amount decides who has to approve."
+    },
+    {
+      "id": "requests-needs-info",
+      "tail_seconds": 1.0,
+      "text": "When something is missing, the request goes straight back to the submitter with a plain explanation of what to fix. No approver's time is wasted."
+    },
+    {
+      "id": "approvals",
+      "tail_seconds": 1.2,
+      "text": "Approvers get an inbox. Every decision is a human one: approve, reject with a reason, or ask for more information. Nobody can approve their own request, and nothing is decided twice."
+    },
+    {
+      "id": "workflow",
+      "tail_seconds": 1.2,
+      "text": "Behind each request runs a workflow you can see: every step, its timing, its result. Steps are idempotent, so a retry never creates a second record. Approved purchases, expenses and vendors land in their registers automatically."
+    },
+    {
+      "id": "analytics",
+      "tail_seconds": 1.2,
+      "text": "Analytics are computed from the real records: volume over time, spend by category, approval turnaround, and who is sitting on what."
+    },
+    {
+      "id": "settings",
+      "tail_seconds": 1.2,
+      "text": "Thresholds, required documents and approval routes are policies you edit, not code. Notifications reach people in the app and by e-mail, and signed webhooks keep your other systems in sync, with every delivery logged and retried."
+    },
+    {
+      "id": "trust",
+      "lead_in_seconds": 0.8,
+      "tail_seconds": 1.4,
+      "text": "Trust is built in. Passwords are hashed with Argon 2 I D. Sessions rotate on every refresh. Access is checked against the database on every request. Tenant isolation, approvals and workflows are covered by the test suite: two hundred and thirty-seven backend tests and one hundred and eight frontend tests, all passing."
+    },
+    {
+      "id": "anywhere",
+      "tail_seconds": 1.2,
+      "text": "It works on desktop, tablet and phone, ships as a single Docker Compose stack, and deploys to Render with one blueprint."
+    },
+    {
+      "id": "industries",
+      "tail_seconds": 1.2,
+      "text": "And the same engine adapts to any business. Agencies approving freelancer invoices. Construction crews filing site expenses. Professional services keeping client dinners within policy. SaaS teams equipping new hires. Distributors onboarding vendors without duplicates."
+    },
+    {
+      "id": "services",
+      "tail_seconds": 1.2,
+      "text": "I build production-ready AI applications, document intelligence, and human-in-the-loop workflow automation, designed around your business."
+    },
+    {
+      "id": "cta",
+      "lead_in_seconds": 0.8,
+      "tail_seconds": 3.5,
+      "text": "Let's build yours."
+    }
+  ]
+}

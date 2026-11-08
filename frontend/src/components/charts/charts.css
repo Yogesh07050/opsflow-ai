@@ -1,0 +1,49 @@
+/*
+ * Chart tokens (data-viz reference palette). Charts are written against roles, never raw hex,
+ * so light/dark values swap here only. The dark steps are the same hues re-stepped for the
+ * dark surface and validated as a set (adjacent-pair CVD ΔE ≥ 9 in both modes).
+ *
+ * The app switches themes with a `.dark` class (see src/index.css), so the dark block is
+ * scoped the same way: chart colours always follow the surface the app actually renders.
+ */
+.viz-root {
+  color-scheme: light;
+  --viz-surface: var(--card, #fcfcfb);
+  --viz-series-1: #2a78d6; /* blue   – slot 1 */
+  --viz-series-2: #eb6834; /* orange – slot 2 */
+  --viz-series-3: #1baf7a; /* aqua   – slot 3 */
+  --viz-grid: #e1e0d9;
+  --viz-axis: #c3c2b7;
+  --viz-muted: #898781;
+  --viz-ink-secondary: #52514e;
+  --viz-area-opacity: 0.1;
+}
+
+.dark .viz-root,
+:root[data-theme="dark"] .viz-root {
+  color-scheme: dark;
+  --viz-series-1: #3987e5;
+  --viz-series-2: #d95926;
+  --viz-series-3: #199e70;
+  --viz-grid: #2c2c2a;
+  --viz-axis: #383835;
+  --viz-muted: #898781;
+  --viz-ink-secondary: #c3c2b7;
+}
+
+/* Recharts draws tick text as SVG; keep it in the muted ink token. */
+.viz-root .recharts-cartesian-axis-tick-value {
+  fill: var(--viz-muted);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+
+.viz-root .recharts-surface {
+  overflow: visible;
+}
+
+/* Refetch keeps the frame: previous render held at reduced opacity, no skeleton flash. */
+.viz-root[data-refetching="true"] {
+  opacity: 0.55;
+  transition: opacity 150ms ease;
+}

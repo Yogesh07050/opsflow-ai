@@ -1,0 +1,108 @@
+# Production overrides for a single-host deployment.
+#   docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --build
+#
+# What changes compared to the development stack:
+#   • no host ports for PostgreSQL / Redis / MinIO / Mailpit (internal network only)
+#   • Mailpit is removed: production never falls back to a sandbox relay
+#   • APP_ENV=production, secure cookies, HTTPS-only CORS/frontend URL
+#   • Nginx serves on 80 and 443 with certificates mounted from ./infrastructure/certs
+#     (any ACME client that writes fullchain.pem/privkey.pem works — see docs/deployment.md)
+#   • resource limits and log rotation
+#
+# Required in .env for production: SECRET_KEY, ENCRYPTION_KEY, POSTGRES_PASSWORD,
+# S3_SECRET_KEY, GROQ_API_KEY (or another provider), FRONTEND_URL, CORS_ORIGINS, PUBLIC_HOSTNAME.
+name: opsflow
+
+x-prod-env: &prod-env
+  APP_ENV: production
+  COOKIE_SECURE: "true"
+  LOG_LEVEL: ${LOG_LEVEL:-INFO}
+  SMTP_HOST: ${SMTP_HOST:-}          # empty → e-mail only through an SMTP integration configured in the app
+  SMTP_PORT: ${SMTP_PORT:-587}
+
+x-logging: &logging
+  logging:
+    driver: json-file
+    options:
+      max-size: "10m"
+      max-file: "5"
+
+services:
+  db:
+    ports: !reset []
+    <<: *logging
+    deploy:
+      resources:
+        limits:
+          memory: 1g
+
+  redis:
+    ports: !reset []
+    <<: *logging
+
+  storage:
+    ports: !reset []
+    environment:
+      MINIO_ROOT_USER: ${S3_ACCESS_KEY:?set S3_ACCESS_KEY}
+      MINIO_ROOT_PASSWORD: ${S3_SECRET_KEY:?set S3_SECRET_KEY}
+      MINIO_DEFAULT_BUCKETS: ${S3_BUCKET:-opsflow-documents}
+      MINIO_BROWSER: "off"
+    <<: *logging
+
+  mailpit:
+    profiles: ["never"]              # excluded from the production stack
+
+  api:
+    ports: !reset []
+    environment:
+      <<: *prod-env
+      POSTGRES_HOST: db
+      POSTGRES_PORT: "5432"
+      REDIS_HOST: redis
+      REDIS_PORT: "6379"
+      S3_ENDPOINT_URL: http://storage:9000
+      RUN_MIGRATIONS: "true"
+      WEB_CONCURRENCY: ${WEB_CONCURRENCY:-3}
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      storage:
+        condition: service_healthy
+    <<: *logging
+    deploy:
+      resources:
+        limits:
+          memory: 1g
+
+  worker:
+    environment:
+      <<: *prod-env
+      POSTGRES_HOST: db
+      POSTGRES_PORT: "5432"
+      REDIS_HOST: redis
+      REDIS_PORT: "6379"
+      S3_ENDPOINT_URL: http://storage:9000
+      RUN_MIGRATIONS: "false"
+      CELERY_CONCURRENCY: ${CELERY_CONCURRENCY:-2}
+    <<: *logging
+    deploy:
+      resources:
+        limits:
+          memory: 1g
+
+  frontend:
+    <<: *logging
+
+  nginx:
+    ports:
+      - "${HTTP_PORT:-80}:80"
+      - "${HTTPS_PORT:-443}:443"
+    environment:
+      PUBLIC_HOSTNAME: ${PUBLIC_HOSTNAME:?set PUBLIC_HOSTNAME (e.g. opsflow.example.com)}
+    volumes:
+      - ./infrastructure/nginx/nginx.conf:/etc/nginx/nginx.conf:ro
+      - ./infrastructure/nginx/conf.d.prod:/etc/nginx/templates:ro
+      - ./infrastructure/certs:/etc/nginx/certs:ro
+    <<: *logging

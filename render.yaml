@@ -1,0 +1,224 @@
+# ─────────────────────────────────────────────────────────────────────────────
+# OpsFlow AI — Render Blueprint
+#
+# One click "New → Blueprint" in the Render dashboard provisions:
+#   • opsflow-db        PostgreSQL (managed)
+#   • opsflow-redis     Key Value (Redis-compatible) — Celery broker/results + cache
+#   • opsflow-api       FastAPI (Docker) — runs migrations on boot, then uvicorn
+#   • opsflow-worker    Celery worker + beat (same image, different command)
+#   • opsflow-web       Static site (Vite build) that proxies /api/* to the API
+#
+# Cost as written: two 0.5c-512mb instances (~$14/month); PostgreSQL, Key Value and the static
+# site are free. See the worker's note for the zero-cost variant.
+#
+# Object storage: Render has no S3 service. Point the S3_* variables at any
+# S3-compatible bucket (AWS S3, Cloudflare R2, Backblaze B2, Wasabi, …) — the
+# backend only ever talks to it through boto3 with a private bucket.
+#
+# Secrets marked `sync: false` are entered once in the dashboard and never live
+# in this file: GROQ_API_KEY and the S3 credentials.
+#
+# Free-tier notes: the free PostgreSQL instance expires after 30 days and the
+# free Key Value instance has no persistence (queued tasks are lost on restart;
+# the periodic webhook sweeper and idempotent steps make that safe). Upgrade
+# both ("basic-256mb" / "starter") for anything shown to a client over more
+# than a day.
+# ─────────────────────────────────────────────────────────────────────────────
+
+databases:
+  - name: opsflow-db
+    plan: free            # upgrade to "basic-256mb" or higher for persistence beyond 30 days
+    databaseName: opsflow
+    user: opsflow
+    postgresMajorVersion: "16"
+
+services:
+  # ── Redis-compatible store (Celery broker/results, readiness check) ──────────
+  - type: keyvalue
+    name: opsflow-redis
+    plan: free            # "starter" adds persistence
+    maxmemoryPolicy: noeviction   # never drop queued tasks
+    ipAllowList: []       # internal access only
+
+  # ── API ──────────────────────────────────────────────────────────────────────
+  - type: web
+    name: opsflow-api
+    runtime: docker
+    # Smallest paid instance (~$7/month). "free" also works for the API (512 MB, sleeps after
+    # 15 min idle) — the worker below cannot be free, see its note.
+    plan: 0.5c-512mb
+    region: frankfurt     # pick the region closest to your users (all services must match)
+    rootDir: backend      # only changes under backend/ trigger a redeploy
+    dockerfilePath: ./backend/Dockerfile   # Docker paths are relative to the REPO ROOT
+    dockerContext: ./backend
+    dockerCommand: /app/docker/start-api.sh
+    healthCheckPath: /api/health
+    autoDeployTrigger: commit
+    envVars:
+      - key: APP_ENV
+        value: production
+      - key: LOG_LEVEL
+        value: INFO
+      - key: RUN_MIGRATIONS          # the api container applies `alembic upgrade head` on boot
+        value: "true"
+      - key: WEB_CONCURRENCY
+        value: "2"
+      - key: SECRET_KEY
+        generateValue: true
+      - key: ENCRYPTION_KEY           # Fernet key for integration secrets (derived via HKDF)
+        generateValue: true
+      - key: COOKIE_SECURE
+        value: "true"
+      - key: DATABASE_URL             # postgres://… → normalised to postgresql+asyncpg:// by the app
+        fromDatabase:
+          name: opsflow-db
+          property: connectionString
+      - key: REDIS_URL                # single URL drives cache, Celery broker and result backend
+        fromService:
+          type: keyvalue
+          name: opsflow-redis
+          property: connectionString
+      # The public frontend origin. Render names static sites https://<name>.onrender.com;
+      # adjust here (and in opsflow-web's rewrite below) if Render appends a suffix.
+      - key: FRONTEND_URL
+        value: https://opsflow-web.onrender.com
+      - key: CORS_ORIGINS
+        value: https://opsflow-web.onrender.com
+      # ── AI (keys never reach the browser) ──
+      - key: AI_PROVIDER
+        value: groq
+      - key: GROQ_MODEL
+        value: openai/gpt-oss-120b
+      - key: GROQ_API_KEY
+        sync: false
+      # ── Object storage: any S3-compatible bucket ──
+      - key: S3_ENDPOINT_URL          # e.g. https://<account>.r2.cloudflarestorage.com or https://s3.eu-central-1.amazonaws.com
+        sync: false
+      - key: S3_REGION
+        value: auto
+      - key: S3_BUCKET
+        value: opsflow-documents
+      - key: S3_ACCESS_KEY
+        sync: false
+      - key: S3_SECRET_KEY
+        sync: false
+      - key: S3_USE_SSL
+        value: "true"
+      # ── E-mail: production never falls back to a sandbox relay. Either configure an SMTP
+      # integration inside the app (Settings → Integrations) or set a global relay here.
+      - key: SMTP_HOST
+        value: ""
+
+  # ── Celery worker (+ beat) ───────────────────────────────────────────────────
+  - type: worker
+    name: opsflow-worker
+    runtime: docker
+    # Background workers are not offered on Render's free instance type. Zero-cost alternative:
+    # delete this service and set TASKS_INLINE=true on opsflow-api (documents, workflows, e-mails
+    # and webhooks then run inside the API process; failed webhook retries need the manual
+    # "Redeliver" button because the beat scheduler is not running).
+    plan: 0.5c-512mb
+    region: frankfurt
+    rootDir: backend
+    dockerfilePath: ./backend/Dockerfile
+    dockerContext: ./backend
+    dockerCommand: /app/docker/start-worker.sh
+    autoDeployTrigger: commit
+    envVars:
+      - key: APP_ENV
+        value: production
+      - key: LOG_LEVEL
+        value: INFO
+      - key: RUN_MIGRATIONS
+        value: "false"
+      - key: CELERY_CONCURRENCY
+        value: "2"
+      - key: SECRET_KEY
+        fromService:
+          type: web
+          name: opsflow-api
+          envVarKey: SECRET_KEY
+      - key: ENCRYPTION_KEY
+        fromService:
+          type: web
+          name: opsflow-api
+          envVarKey: ENCRYPTION_KEY
+      - key: DATABASE_URL
+        fromDatabase:
+          name: opsflow-db
+          property: connectionString
+      - key: REDIS_URL
+        fromService:
+          type: keyvalue
+          name: opsflow-redis
+          property: connectionString
+      - key: FRONTEND_URL
+        value: https://opsflow-web.onrender.com
+      - key: AI_PROVIDER
+        value: groq
+      - key: GROQ_MODEL
+        value: openai/gpt-oss-120b
+      - key: GROQ_API_KEY
+        fromService:
+          type: web
+          name: opsflow-api
+          envVarKey: GROQ_API_KEY
+      - key: S3_ENDPOINT_URL
+        fromService:
+          type: web
+          name: opsflow-api
+          envVarKey: S3_ENDPOINT_URL
+      - key: S3_REGION
+        value: auto
+      - key: S3_BUCKET
+        value: opsflow-documents
+      - key: S3_ACCESS_KEY
+        fromService:
+          type: web
+          name: opsflow-api
+          envVarKey: S3_ACCESS_KEY
+      - key: S3_SECRET_KEY
+        fromService:
+          type: web
+          name: opsflow-api
+          envVarKey: S3_SECRET_KEY
+      - key: S3_USE_SSL
+        value: "true"
+      - key: SMTP_HOST
+        value: ""
+
+  # ── Frontend (static) ────────────────────────────────────────────────────────
+  - type: web
+    name: opsflow-web
+    runtime: static
+    rootDir: frontend     # the build command runs here
+    buildCommand: npm ci --no-audit --no-fund && npm run build
+    staticPublishPath: ./frontend/dist   # relative to the REPO ROOT
+    autoDeployTrigger: commit
+    envVars:
+      - key: NODE_VERSION
+        value: "20.19.0"
+      - key: VITE_API_BASE_URL   # same-origin: the rewrite below forwards /api/* to the API
+        value: /api/v1
+    headers:
+      - path: /*
+        name: X-Frame-Options
+        value: DENY
+      - path: /*
+        name: X-Content-Type-Options
+        value: nosniff
+      - path: /*
+        name: Referrer-Policy
+        value: strict-origin-when-cross-origin
+      - path: /assets/*
+        name: Cache-Control
+        value: public, max-age=31536000, immutable
+    routes:
+      # Proxy the API through the frontend origin so the HttpOnly refresh cookie stays first-party.
+      - type: rewrite
+        source: /api/*
+        destination: https://opsflow-api.onrender.com/api/*
+      # SPA history fallback.
+      - type: rewrite
+        source: /*
+        destination: /index.html
