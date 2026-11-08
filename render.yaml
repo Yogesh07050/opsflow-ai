@@ -108,7 +108,7 @@ services:
   - type: web
     name: opsflow-web
     runtime: static
-    buildCommand: cd frontend && npm ci --no-audit --no-fund && npm run build
+    buildCommand: cd frontend && npm ci --include=dev --no-audit --no-fund && npm run build   # tsc + vite are devDependencies
     staticPublishPath: frontend/dist
     autoDeployTrigger: commit
     envVars:
