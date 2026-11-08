@@ -70,6 +70,9 @@ frontend-lint: ## ESLint + type-check
 smoke: ## End-to-end smoke test against the running stack (includes a real AI-processed purchase)
 	./scripts/smoke-test.sh
 
+deploy-render: ## Push to GitHub and open the one-click Render Blueprint deployment
+	./scripts/deploy-render.sh
+
 test: backend-test frontend-test ## Run all test-suites
 
-.PHONY: help infra-up up down reset logs ps backend-install backend-dev worker-dev migrate migration seed seed-reset smoke backend-test backend-lint frontend-install frontend-dev frontend-test frontend-lint test
+.PHONY: help infra-up up down reset logs ps backend-install backend-dev worker-dev migrate migration seed seed-reset smoke deploy-render backend-test backend-lint frontend-install frontend-dev frontend-test frontend-lint test

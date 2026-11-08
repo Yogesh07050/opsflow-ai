@@ -147,6 +147,12 @@ One click creates every service from `render.yaml`; Render then asks for the fou
 (`GROQ_API_KEY`, `S3_ENDPOINT_URL`, `S3_ACCESS_KEY`, `S3_SECRET_KEY`). If the repository lives
 under a different name, change the `repo=` URL in the badge link above.
 
+From a terminal the whole thing is one line (creates the GitHub repo if needed, pushes, opens Render):
+
+```bash
+make deploy-render
+```
+
 - **Render**: `render.yaml` (validated against Render's Blueprint schema) provisions PostgreSQL,
   Key Value (Redis), the API with an embedded worker, and the static frontend in one click, all on
   free plans. You add an S3-compatible bucket and your AI key. The paid upgrade path (no sleeping,
