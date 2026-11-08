@@ -82,6 +82,11 @@ schema. Everything runs on free plans and the only value you enter is your Groq 
 If Render renames `opsflow-api` or `opsflow-web` (names are global), update `FRONTEND_URL`,
 `CORS_ORIGINS` and the `/api/*` rewrite destination to the real hostnames and redeploy.
 
+All resources are pinned to one region (`oregon`): Render's internal connection strings only work
+inside the region they were created in, so a database in one region and an API in another cannot
+talk to each other. To use another region, change it on the database, the Key Value store and the
+API together **before** the first deploy (regions cannot be changed afterwards).
+
 ### Free-tier behaviour
 
 - The web service sleeps after 15 idle minutes; the first request afterwards takes 30–60 s.
@@ -103,8 +108,7 @@ If Render renames `opsflow-api` or `opsflow-web` (names are global), update `FRO
       name: opsflow-worker
       runtime: docker
       plan: 0.5c-512mb
-      region: frankfurt
-      rootDir: backend
+      region: oregon        # same region as the database and Key Value
       dockerfilePath: ./backend/Dockerfile
       dockerContext: ./backend
       dockerCommand: /app/docker/start-worker.sh

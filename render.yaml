@@ -21,8 +21,11 @@
 # Validated against https://render.com/schema/render.yaml.json.
 # ─────────────────────────────────────────────────────────────────────────────
 
+# All resources share ONE region: Render's internal connection strings (what DATABASE_URL and
+# REDIS_URL carry) only work inside the region they were created in.
 databases:
   - name: opsflow-db
+    region: oregon
     plan: free            # "basic-256mb" or higher for persistence beyond 30 days
     databaseName: opsflow
     user: opsflow
@@ -32,6 +35,7 @@ services:
   # ── Redis-compatible store (Celery broker/results, rate limits, readiness check) ──────
   - type: keyvalue
     name: opsflow-redis
+    region: oregon
     plan: free            # "starter" adds persistence
     maxmemoryPolicy: noeviction   # never drop queued tasks
     ipAllowList: []       # internal access only
@@ -41,9 +45,8 @@ services:
     name: opsflow-api
     runtime: docker
     plan: free            # 512 MB; sleeps when idle. Upgrade: 0.5c-512mb (see header)
-    region: frankfurt     # pick the region closest to your users (all services must match)
-    rootDir: backend      # only changes under backend/ trigger a redeploy
-    dockerfilePath: ./backend/Dockerfile   # Docker paths are relative to the REPO ROOT
+    region: oregon        # must match the database and Key Value region above
+    dockerfilePath: ./backend/Dockerfile   # relative to the repo root
     dockerContext: ./backend
     dockerCommand: /app/docker/start-api.sh
     healthCheckPath: /api/health
@@ -105,9 +108,8 @@ services:
   - type: web
     name: opsflow-web
     runtime: static
-    rootDir: frontend     # the build command runs here
-    buildCommand: npm ci --no-audit --no-fund && npm run build
-    staticPublishPath: ./frontend/dist   # relative to the REPO ROOT
+    buildCommand: cd frontend && npm ci --no-audit --no-fund && npm run build
+    staticPublishPath: frontend/dist
     autoDeployTrigger: commit
     envVars:
       - key: NODE_VERSION

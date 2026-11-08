@@ -4,17 +4,18 @@ import { AbsoluteFill, Audio, Sequence, interpolate, staticFile, useCurrentFrame
 import { Background } from "./components/Background";
 import { AnalyticsScene } from "./scenes/AnalyticsScene";
 import { AnywhereScene } from "./scenes/AnywhereScene";
-import { ApprovalsScene, WorkflowScene } from "./scenes/ApprovalScenes";
+import { ApprovalsScene } from "./scenes/ApprovalsScene";
+import { ControlScene } from "./scenes/ControlScene";
 import { CtaScene } from "./scenes/CtaScene";
 import { IndustriesScene } from "./scenes/IndustriesScene";
+import { IntelligenceScene } from "./scenes/IntelligenceScene";
 import { IntroScene } from "./scenes/IntroScene";
 import { LogoScene } from "./scenes/LogoScene";
-import { RequestDetailScene, RequestNeedsInfoScene, RequestNewScene } from "./scenes/OperationsScenes";
+import { NeedsInfoScene } from "./scenes/NeedsInfoScene";
 import { ProblemScene } from "./scenes/ProblemScene";
-import { ServicesScene } from "./scenes/ServicesScene";
-import { SettingsScene } from "./scenes/SettingsScene";
+import { RequestScene } from "./scenes/RequestScene";
 import { TrustScene } from "./scenes/TrustScene";
-import { WorkspaceIntroScene } from "./scenes/WorkspaceScenes";
+import { WorkflowScene } from "./scenes/WorkflowScene";
 import { fonts, VIDEO } from "./theme";
 import timeline from "./timeline.json";
 
@@ -40,18 +41,16 @@ const COMPONENTS: Record<string, ComponentType> = {
   intro: IntroScene,
   problem: ProblemScene,
   logo: LogoScene,
-  "workspace-intro": WorkspaceIntroScene,
-  "requests-new": RequestNewScene,
-  "requests-detail": RequestDetailScene,
-  "requests-needs-info": RequestNeedsInfoScene,
+  request: RequestScene,
+  intelligence: IntelligenceScene,
+  "needs-info": NeedsInfoScene,
   approvals: ApprovalsScene,
   workflow: WorkflowScene,
   analytics: AnalyticsScene,
-  settings: SettingsScene,
+  control: ControlScene,
   trust: TrustScene,
   anywhere: AnywhereScene,
   industries: IndustriesScene,
-  services: ServicesScene,
   cta: CtaScene,
 };
 
@@ -70,10 +69,7 @@ function musicVolume(frame: number): number {
   }
   const base = MUSIC_HIGH - (MUSIC_HIGH - MUSIC_DUCKED) * duck;
   const fadeIn = interpolate(frame, [0, 40], [0, 1], { extrapolateLeft: "clamp", extrapolateRight: "clamp" });
-  const fadeOut = interpolate(frame, [TOTAL_FRAMES - 80, TOTAL_FRAMES - 4], [1, 0], {
-    extrapolateLeft: "clamp",
-    extrapolateRight: "clamp",
-  });
+  const fadeOut = interpolate(frame, [TOTAL_FRAMES - 80, TOTAL_FRAMES - 4], [1, 0], { extrapolateLeft: "clamp", extrapolateRight: "clamp" });
   return base * fadeIn * fadeOut;
 }
 
