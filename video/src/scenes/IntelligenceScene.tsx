@@ -24,8 +24,8 @@ export function IntelligenceScene() {
       <BrandLockup />
       <Tilt style={{ position: "absolute", left: 70, top: 118, opacity: enter, transform: `translateY(${(1 - enter) * 40}px)` }}>
         <BrowserFrame screen="request-detail.png" url="opsflow.app/requests/PR-0002" width={1040} zoom={1.45} focus={{ x: 0.86, y: 0.72 }}>
-          <Spotlight x={0.69} y={0.6} w={0.31} h={0.4} start={at(0.06)} until={rulesAt} tone="accent" label="AI insights · assistive, never approves" />
-          <Spotlight x={0.69} y={0.24} w={0.31} h={0.33} start={rulesAt} tone="success" label="Policy validation · deterministic" />
+          <Spotlight x={0.585} y={0.65} w={0.375} h={0.34} start={at(0.06)} until={rulesAt} tone="accent" label="AI insights · assistive, never approves" />
+          <Spotlight x={0.585} y={0.335} w={0.375} h={0.295} start={rulesAt} tone="success" label="Policy validation · deterministic" />
         </BrowserFrame>
       </Tilt>
 

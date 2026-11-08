@@ -36,7 +36,7 @@ export function AnywhereScene() {
           opacity: fadeIn(frame, 4, 14),
         }}
       >
-        09 · ANYWHERE
+        10 · ANYWHERE
       </div>
 
       <div

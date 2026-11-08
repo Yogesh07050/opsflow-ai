@@ -91,7 +91,17 @@ export function BrowserFrame({
             transformOrigin: `${focus.x * 100}% ${focus.y * 100}%`,
           }}
         />
-        {children}
+        {/* Overlays share the screenshot's transform so fractions keep pointing at the same pixels. */}
+        <div
+          style={{
+            position: "absolute",
+            inset: 0,
+            transform: `scale(${zoom})`,
+            transformOrigin: `${focus.x * 100}% ${focus.y * 100}%`,
+          }}
+        >
+          {children}
+        </div>
       </div>
     </div>
   );

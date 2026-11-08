@@ -59,7 +59,7 @@ export function WorkflowScene() {
 
       {/* Execution detail (left) and the register it produced (right, later) */}
       <Tilt style={{ position: "absolute", left: 110, top: 300, opacity: execIn, transform: `translateY(${(1 - execIn) * 40}px) translateX(${-registersIn * 40}px)` }}>
-        <BrowserFrame screen="execution-detail.png" url="opsflow.app/workflows/executions/PR-0001" width={1100} zoom={1.2} focus={{ x: 0.45, y: 0.45 }}>
+        <BrowserFrame screen="execution-detail.png" url="opsflow.app/workflows/executions/PR-0001" width={1100} zoom={1.2} focus={{ x: 0.56, y: 0.58 }}>
           <Spotlight x={0.235} y={0.3} w={0.45} h={0.17} start={at(0.08)} until={at(0.2)} label="Step 1 · Completed · 0s" tone="success" />
           <Spotlight x={0.235} y={0.47} w={0.45} h={0.17} start={at(0.2)} until={at(0.3)} label="Step 2 · AI enrichment · 3s" tone="success" />
           <Spotlight x={0.235} y={0.64} w={0.45} h={0.17} start={at(0.3)} until={at(0.42)} label="Step 3 · Policy validation" tone="success" />

@@ -22,7 +22,7 @@ export function TrustScene() {
     <AbsoluteFill style={{ opacity: sceneOpacity(frame, durationInFrames), fontFamily: fonts.sans }}>
       <BrandLockup />
       <div style={{ position: "absolute", left: 120, top: 150, width: 760 }}>
-        <Headline eyebrow="08 · Built for trust" title={<>Trust is<br />built in.</>} subtitle="Security decisions are made once, in the backend, and proven by tests — not promised in a slide." width={640} delay={4} />
+        <Headline eyebrow="09 · Built for trust" title={<>Trust is<br />built in.</>} subtitle="Security decisions are made once, in the backend, and proven by tests — not promised in a slide." width={640} delay={4} />
         <div style={{ marginTop: 36 }}>
           <Checklist
             width={700}

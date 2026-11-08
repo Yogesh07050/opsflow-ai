@@ -1,14 +1,14 @@
 # OpsFlow AI — client showcase film
 
-A ~3-minute product film in the style of the Groundline demo: dark glowing backdrop, numbered chapters
+A 2½-minute product film in the style of the Groundline demo: dark glowing backdrop, numbered chapters
 that pan and zoom over **real application screens**, a pipeline diagram, device mockups, an industries
 scene and a services/CTA close, with neural voice-over and an ambient music bed.
 
 Built with [Remotion](https://www.remotion.dev) (React → video), so every scene is code and the whole
 film re-renders in minutes whenever the product changes.
 
-> **What the film shows.** Every application screen is captured from the running build with the
-> seeded demo history: the request form with an uploaded quotation, the request detail with AI
+> **What the film shows.** Fourteen chapters in 2:28. Every application screen is captured from the
+> running build with the seeded demo history: the request form with an uploaded quotation, the request detail with AI
 > insights and policy validation, a request sent back for information, the approval inbox and a
 > decision, a workflow execution and the purchase register, analytics, policies, notifications and
 > integrations, plus mobile views. Nothing is mocked; re-run the capture after `make seed`.
@@ -42,6 +42,15 @@ npm run qa          # one still per scene → out/qa (fast visual check)
 npm run render      # out/opsflow-showcase.mp4
 ./scripts/master.sh # out/opsflow-showcase-final.mp4 (-16 LUFS, -1.5 dBTP)
 ```
+
+## Motion toolkit
+
+`src/components/motion.tsx` holds the reusable animation primitives: `Counter` (eased numbers),
+`Typewriter`, `Spotlight` (pulsing highlight with vignette over a screenshot region, in fractions of the
+frame), `Cursor` (keyframed pointer with click ripples), `FieldChips` (extracted fields with confidence
+meters), `Checklist` (drawn check marks), `StepRail` (workflow nodes with a travelling spark), `Tilt`
+(3D drift) and `Words` (kinetic word reveal). `src/components/ScreenScene.tsx` frames a screenshot,
+cross-fades between cuts and applies overlays that follow the frame's zoom.
 
 ## Editing the film
 

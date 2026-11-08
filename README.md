@@ -213,9 +213,10 @@ opsflow-ai/
 
 ## Showcase video
 
-`video/` holds a Remotion project that renders a ~3½-minute client-facing film from real application
-screens (requests, AI insights, approvals, workflows, analytics), a generated voice-over and a music
-bed. The latest render is `OpsFlow-Demo.mp4` at the repository root; see
+`video/` holds a Remotion project that renders a 2½-minute client pitch film from real application
+screens: kinetic intro, animated AI-extraction and policy-validation panels, cursor-choreographed
+approvals, a live workflow step rail, animated analytics, signed-webhook typing, with a generated
+voice-over and music bed. The latest render is `OpsFlow-Demo.mp4` at the repository root; see
 [video/README.md](video/README.md) to re-capture and re-render.
 
 ## Documentation
