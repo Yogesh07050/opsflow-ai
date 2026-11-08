@@ -142,10 +142,9 @@ Defaults avoid the most common local collisions and are all configurable in `.en
 ## Deploying
 
 - **Render**: `render.yaml` (validated against Render's Blueprint schema) provisions PostgreSQL,
-  Key Value (Redis), the API, the worker and the static frontend in one click. You add an
-  S3-compatible bucket and your AI key. As written it costs about $14/month (two small paid
-  instances; the worker cannot run on the free tier); the zero-cost variant is described in
-  [docs/deployment.md](docs/deployment.md#render).
+  Key Value (Redis), the API with an embedded worker, and the static frontend in one click, all on
+  free plans. You add an S3-compatible bucket and your AI key. The paid upgrade path (no sleeping,
+  separate worker) is in [docs/deployment.md](docs/deployment.md#render).
 - **Single host with TLS**: `docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --build`.
   See [docs/deployment.md](docs/deployment.md#production-single-host-docker-compose).
 

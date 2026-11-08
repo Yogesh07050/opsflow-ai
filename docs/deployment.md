@@ -60,11 +60,15 @@ Compose overrides the service hostnames for containers, so the same file works i
 
 | Render resource | Name | Notes |
 | --- | --- | --- |
-| PostgreSQL | `opsflow-db` | `DATABASE_URL` is injected; the app converts `postgres://…?sslmode=require` to the asyncpg form |
-| Key Value (Redis) | `opsflow-redis` | one `REDIS_URL` serves cache, Celery broker and results (`rediss://` TLS handled) |
-| Web service (Docker) | `opsflow-api` | `backend/Dockerfile`, command `/app/docker/start-api.sh`, binds Render's `PORT`, runs migrations on boot, health check `/api/health` |
-| Background worker (Docker) | `opsflow-worker` | same image, command `/app/docker/start-worker.sh` (all queues + beat) |
-| Static site | `opsflow-web` | `npm ci && npm run build` in `frontend/`, publishes `dist/`; rewrites `/api/*` to the API so cookies stay first-party and `/*` to `index.html` |
+| PostgreSQL (free) | `opsflow-db` | `DATABASE_URL` is injected; the app converts `postgres://…?sslmode=require` to the asyncpg form |
+| Key Value (free) | `opsflow-redis` | one `REDIS_URL` serves cache, Celery broker and results (`rediss://` TLS handled) |
+| Web service (Docker, free) | `opsflow-api` | `backend/Dockerfile`, command `/app/docker/start-api.sh`, binds Render's `PORT`, runs migrations on boot, health check `/api/health`. `EMBEDDED_WORKER=true` runs the Celery worker + beat inside the same container because Render has no free background workers |
+| Static site (free) | `opsflow-web` | `npm ci && npm run build` in `frontend/`, publishes `frontend/dist`; rewrites `/api/*` to the API so cookies stay first-party and `/*` to `index.html` |
+
+The Blueprint is validated against Render's published schema (`render.com/schema/render.yaml.json`).
+As written it costs nothing. Free web services sleep after 15 minutes idle (the first request then
+takes 30–60 s), the free PostgreSQL expires after 30 days and the free Key Value instance is not
+persistent — fine for a demo, not for daily use.
 
 ### Before the first deploy
 
@@ -95,13 +99,40 @@ Compose overrides the service hostnames for containers, so the same file works i
 
 ### Render specifics
 
-- **Plans and cost.** The Blueprint puts the API and the worker on `0.5c-512mb` (the smallest paid
-  instance, about $7/month each) and the data stores and static site on `free`. Background workers
-  are not offered on the free instance type; for a zero-cost demo delete the worker service and set
-  `TASKS_INLINE=true` on the API (everything then runs in-process; failed webhook retries need the
-  "Redeliver" button). The free PostgreSQL expires after 30 days and the free Key Value instance is
-  not persistent; upgrade both for anything a client uses for more than a day.
-- **Scaling.** `WEB_CONCURRENCY` (uvicorn workers) and `CELERY_CONCURRENCY` are plain env vars.
+- **Upgrade path (no sleeping, separate worker).** Set `opsflow-api` to `plan: 0.5c-512mb`,
+  remove the `EMBEDDED_WORKER` variable, and add a worker service (about $7/month each):
+
+  ```yaml
+    - type: worker
+      name: opsflow-worker
+      runtime: docker
+      plan: 0.5c-512mb
+      region: frankfurt
+      rootDir: backend
+      dockerfilePath: ./backend/Dockerfile
+      dockerContext: ./backend
+      dockerCommand: /app/docker/start-worker.sh
+      autoDeployTrigger: commit
+      envVars:              # same values as opsflow-api; share secrets with fromService/envVarKey
+        - key: APP_ENV
+          value: production
+        - key: RUN_MIGRATIONS
+          value: "false"
+        - key: SECRET_KEY
+          fromService: { type: web, name: opsflow-api, envVarKey: SECRET_KEY }
+        - key: ENCRYPTION_KEY
+          fromService: { type: web, name: opsflow-api, envVarKey: ENCRYPTION_KEY }
+        - key: GROQ_API_KEY
+          fromService: { type: web, name: opsflow-api, envVarKey: GROQ_API_KEY }
+        - key: DATABASE_URL
+          fromDatabase: { name: opsflow-db, property: connectionString }
+        - key: REDIS_URL
+          fromService: { type: keyvalue, name: opsflow-redis, property: connectionString }
+        # plus S3_*, FRONTEND_URL, AI_PROVIDER, GROQ_MODEL, SMTP_HOST as on the API
+  ```
+
+  Upgrade the data stores too (`basic-256mb` PostgreSQL, `starter` Key Value) for persistence.
+- **Scaling.** `WEB_CONCURRENCY` (uvicorn workers) and `CELERY_CONCURRENCY` are plain env vars (keep both at 1 while the worker is embedded on a free instance).
   Keep `RUN_MIGRATIONS=true` on a single API instance, or set it to `false` and run
   `alembic upgrade head` from the Shell as a release step when scaling out.
 - **Custom domain.** Add it to `opsflow-web`, then set `FRONTEND_URL` and `CORS_ORIGINS` to the new

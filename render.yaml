@@ -1,52 +1,49 @@
 # ─────────────────────────────────────────────────────────────────────────────
-# OpsFlow AI — Render Blueprint
+# OpsFlow AI — Render Blueprint (zero-cost demo layout)
 #
-# One click "New → Blueprint" in the Render dashboard provisions:
-#   • opsflow-db        PostgreSQL (managed)
-#   • opsflow-redis     Key Value (Redis-compatible) — Celery broker/results + cache
-#   • opsflow-api       FastAPI (Docker) — runs migrations on boot, then uvicorn
-#   • opsflow-worker    Celery worker + beat (same image, different command)
+# "New → Blueprint" in the Render dashboard provisions, all on free plans:
+#   • opsflow-db        PostgreSQL (free: expires after 30 days, 1 GB)
+#   • opsflow-redis     Key Value (free: no persistence) — Celery broker/results + rate limits
+#   • opsflow-api       FastAPI (Docker, free web service) with the Celery worker + beat
+#                       EMBEDDED in the same container (Render has no free background workers)
 #   • opsflow-web       Static site (Vite build) that proxies /api/* to the API
 #
-# Cost as written: two 0.5c-512mb instances (~$14/month); PostgreSQL, Key Value and the static
-# site are free. See the worker's note for the zero-cost variant.
+# Free web services sleep after 15 minutes without traffic; the first request then takes
+# ~30–60 s. Queued work only exists while the service is awake, which is fine because work is
+# only created by requests. Upgrade path (no sleeping, separate worker): set opsflow-api to
+# `plan: 0.5c-512mb`, remove EMBEDDED_WORKER, and add the worker service shown in
+# docs/deployment.md.
 #
-# Object storage: Render has no S3 service. Point the S3_* variables at any
-# S3-compatible bucket (AWS S3, Cloudflare R2, Backblaze B2, Wasabi, …) — the
-# backend only ever talks to it through boto3 with a private bucket.
+# Object storage: Render has no S3 service. Point the S3_* variables at any S3-compatible
+# bucket (Cloudflare R2, Backblaze B2, AWS S3, Wasabi, …) — the backend only talks to it
+# through boto3 with a private bucket.
 #
-# Secrets marked `sync: false` are entered once in the dashboard and never live
-# in this file: GROQ_API_KEY and the S3 credentials.
+# Secrets marked `sync: false` are entered once in the dashboard and never live in this
+# file: GROQ_API_KEY and the S3 credentials.
 #
-# Free-tier notes: the free PostgreSQL instance expires after 30 days and the
-# free Key Value instance has no persistence (queued tasks are lost on restart;
-# the periodic webhook sweeper and idempotent steps make that safe). Upgrade
-# both ("basic-256mb" / "starter") for anything shown to a client over more
-# than a day.
+# Validated against https://render.com/schema/render.yaml.json.
 # ─────────────────────────────────────────────────────────────────────────────
 
 databases:
   - name: opsflow-db
-    plan: free            # upgrade to "basic-256mb" or higher for persistence beyond 30 days
+    plan: free            # "basic-256mb" or higher for persistence beyond 30 days
     databaseName: opsflow
     user: opsflow
     postgresMajorVersion: "16"
 
 services:
-  # ── Redis-compatible store (Celery broker/results, readiness check) ──────────
+  # ── Redis-compatible store (Celery broker/results, rate limits, readiness check) ──────
   - type: keyvalue
     name: opsflow-redis
     plan: free            # "starter" adds persistence
     maxmemoryPolicy: noeviction   # never drop queued tasks
     ipAllowList: []       # internal access only
 
-  # ── API ──────────────────────────────────────────────────────────────────────
+  # ── API + embedded worker ────────────────────────────────────────────────────
   - type: web
     name: opsflow-api
     runtime: docker
-    # Smallest paid instance (~$7/month). "free" also works for the API (512 MB, sleeps after
-    # 15 min idle) — the worker below cannot be free, see its note.
-    plan: 0.5c-512mb
+    plan: free            # 512 MB; sleeps when idle. Upgrade: 0.5c-512mb (see header)
     region: frankfurt     # pick the region closest to your users (all services must match)
     rootDir: backend      # only changes under backend/ trigger a redeploy
     dockerfilePath: ./backend/Dockerfile   # Docker paths are relative to the REPO ROOT
@@ -59,17 +56,19 @@ services:
         value: production
       - key: LOG_LEVEL
         value: INFO
-      - key: RUN_MIGRATIONS          # the api container applies `alembic upgrade head` on boot
+      - key: RUN_MIGRATIONS          # applies `alembic upgrade head` on boot
         value: "true"
-      - key: WEB_CONCURRENCY
-        value: "2"
+      - key: EMBEDDED_WORKER         # Celery worker + beat inside this container
+        value: "true"
+      - key: WEB_CONCURRENCY         # one uvicorn worker: the Celery worker shares the 512 MB
+        value: "1"
       - key: SECRET_KEY
         generateValue: true
       - key: ENCRYPTION_KEY           # Fernet key for integration secrets (derived via HKDF)
         generateValue: true
       - key: COOKIE_SECURE
         value: "true"
-      - key: DATABASE_URL             # postgres://… → normalised to postgresql+asyncpg:// by the app
+      - key: DATABASE_URL             # postgres://… is normalised to postgresql+asyncpg:// by the app
         fromDatabase:
           name: opsflow-db
           property: connectionString
@@ -106,84 +105,6 @@ services:
         value: "true"
       # ── E-mail: production never falls back to a sandbox relay. Either configure an SMTP
       # integration inside the app (Settings → Integrations) or set a global relay here.
-      - key: SMTP_HOST
-        value: ""
-
-  # ── Celery worker (+ beat) ───────────────────────────────────────────────────
-  - type: worker
-    name: opsflow-worker
-    runtime: docker
-    # Background workers are not offered on Render's free instance type. Zero-cost alternative:
-    # delete this service and set TASKS_INLINE=true on opsflow-api (documents, workflows, e-mails
-    # and webhooks then run inside the API process; failed webhook retries need the manual
-    # "Redeliver" button because the beat scheduler is not running).
-    plan: 0.5c-512mb
-    region: frankfurt
-    rootDir: backend
-    dockerfilePath: ./backend/Dockerfile
-    dockerContext: ./backend
-    dockerCommand: /app/docker/start-worker.sh
-    autoDeployTrigger: commit
-    envVars:
-      - key: APP_ENV
-        value: production
-      - key: LOG_LEVEL
-        value: INFO
-      - key: RUN_MIGRATIONS
-        value: "false"
-      - key: CELERY_CONCURRENCY
-        value: "2"
-      - key: SECRET_KEY
-        fromService:
-          type: web
-          name: opsflow-api
-          envVarKey: SECRET_KEY
-      - key: ENCRYPTION_KEY
-        fromService:
-          type: web
-          name: opsflow-api
-          envVarKey: ENCRYPTION_KEY
-      - key: DATABASE_URL
-        fromDatabase:
-          name: opsflow-db
-          property: connectionString
-      - key: REDIS_URL
-        fromService:
-          type: keyvalue
-          name: opsflow-redis
-          property: connectionString
-      - key: FRONTEND_URL
-        value: https://opsflow-web.onrender.com
-      - key: AI_PROVIDER
-        value: groq
-      - key: GROQ_MODEL
-        value: openai/gpt-oss-120b
-      - key: GROQ_API_KEY
-        fromService:
-          type: web
-          name: opsflow-api
-          envVarKey: GROQ_API_KEY
-      - key: S3_ENDPOINT_URL
-        fromService:
-          type: web
-          name: opsflow-api
-          envVarKey: S3_ENDPOINT_URL
-      - key: S3_REGION
-        value: auto
-      - key: S3_BUCKET
-        value: opsflow-documents
-      - key: S3_ACCESS_KEY
-        fromService:
-          type: web
-          name: opsflow-api
-          envVarKey: S3_ACCESS_KEY
-      - key: S3_SECRET_KEY
-        fromService:
-          type: web
-          name: opsflow-api
-          envVarKey: S3_SECRET_KEY
-      - key: S3_USE_SSL
-        value: "true"
       - key: SMTP_HOST
         value: ""
 
