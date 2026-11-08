@@ -143,20 +143,13 @@ Defaults avoid the most common local collisions and are all configurable in `.en
 
 [![Deploy to Render](https://render.com/images/deploy-to-render-button.svg)](https://render.com/deploy?repo=https://github.com/Yogesh07050/opsflow-ai)
 
-One click creates every service from `render.yaml`; Render then asks for the four secrets
-(`GROQ_API_KEY`, `S3_ENDPOINT_URL`, `S3_ACCESS_KEY`, `S3_SECRET_KEY`). If the repository lives
-under a different name, change the `repo=` URL in the badge link above.
-
-From a terminal the whole thing is one line (creates the GitHub repo if needed, pushes, opens Render):
-
-```bash
-make deploy-render
-```
-
-- **Render**: `render.yaml` (validated against Render's Blueprint schema) provisions PostgreSQL,
-  Key Value (Redis), the API with an embedded worker, and the static frontend in one click, all on
-  free plans. You add an S3-compatible bucket and your AI key. The paid upgrade path (no sleeping,
-  separate worker) is in [docs/deployment.md](docs/deployment.md#render).
+- **Render, free tier, one click.** The button provisions PostgreSQL, Key Value, the API (with an
+  embedded worker) and the static site from `render.yaml`. The only thing you type is your
+  `GROQ_API_KEY`. Documents are stored in PostgreSQL (`STORAGE_BACKEND=database`), so no bucket is
+  needed, and the demo organisation is created on boot with a password Render generates
+  (`opsflow-api` → Environment → `DEMO_PASSWORD`; sign in as `owner@acme.demo`). Details, the
+  keep-awake pinger and the paid upgrade path are in [docs/deployment.md](docs/deployment.md#render).
+  From a terminal: `make deploy-render` (creates the GitHub repo if needed, pushes, opens Render).
 - **Single host with TLS**: `docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --build`.
   See [docs/deployment.md](docs/deployment.md#production-single-host-docker-compose).
 
@@ -189,7 +182,7 @@ run, executes each test inside a rolled-back transaction, runs the whole workflo
 provider, and includes migration round-trip and tenant-isolation tests. Frontend tests mock the API
 with MSW. No test touches a real LLM; `AI_INTEGRATION=1` enables one opt-in live check.
 
-Current results: **237 backend tests** and **108 frontend tests** passing; ruff, mypy (strict),
+Current results: **241 backend tests** and **108 frontend tests** passing; ruff, mypy (strict),
 ESLint and `tsc` clean; the smoke test passes against the Compose stack with Groq.
 
 ## Repository layout
@@ -244,7 +237,8 @@ bed. The latest render is `OpsFlow-Demo.mp4` at the repository root; see
   picked up when it starts.
 - OCR quality depends on scan quality; low-confidence extractions are flagged `needs_review` and
   shown with their evidence rather than silently trusted.
-- Render has no object storage; an external S3-compatible bucket is required there.
+- Database-backed document storage (`STORAGE_BACKEND=database`) is meant for demos and small teams;
+  switch to an S3-compatible bucket for heavy document volumes.
 
 ## License
 

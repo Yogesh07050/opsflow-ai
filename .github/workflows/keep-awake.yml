@@ -1,0 +1,23 @@
+# Keeps the free Render web service warm so visitors do not hit a cold start.
+# Inert until the repository variable RENDER_URL is set (Settings → Secrets and variables →
+# Actions → Variables), e.g. https://opsflow-api.onrender.com
+name: keep-awake
+
+on:
+  schedule:
+    - cron: "*/10 * * * *"
+  workflow_dispatch:
+
+jobs:
+  ping:
+    if: ${{ vars.RENDER_URL != '' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Ping the API health endpoint
+        run: |
+          url="${{ vars.RENDER_URL }}"
+          url="${url%/}/api/health"
+          # A sleeping service answers slowly the first time; allow a generous timeout.
+          curl --fail --silent --show-error --max-time 120 --retry 2 "$url"
+          echo

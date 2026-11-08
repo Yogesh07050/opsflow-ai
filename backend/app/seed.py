@@ -3,6 +3,9 @@
 Run with ``python -m app.seed`` (``make seed`` inside Compose). Refuses to run in production.
 Idempotent: existing users and the organisation are left untouched, and the demo requests are
 only created when the organisation has none yet. ``--reset`` deletes the demo organisation first.
+``--bootstrap`` (used by the container entrypoint when ``DEMO_BOOTSTRAP=true``) creates only the
+organisation and its users, with the password from ``DEMO_PASSWORD``; it is the one mode allowed in
+production.
 
 Everything goes through the real services, so the seeded history is produced by the same
 code paths a user triggers: documents are generated as PDFs and processed by the document
@@ -19,6 +22,7 @@ import logging
 import os
 import sys
 import uuid
+from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import date, timedelta
 from decimal import Decimal
@@ -31,7 +35,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import OrgContext
-from app.core.config import get_settings
+from app.core.config import Settings, get_settings
 from app.core.permissions import Role
 from app.core.security import PasswordService
 from app.database import registry  # noqa: F401
@@ -134,7 +138,24 @@ def registration_pdf(legal_name: str, number: str, country: str, email: str) -> 
 # ── Users and organisation ───────────────────────────────────────────────────
 
 
-async def ensure_people(session: AsyncSession) -> Demo:
+def bootstrap_password(settings: Settings, environ: Mapping[str, str]) -> str | None:
+    """Password for the demo users when the API boots with ``DEMO_BOOTSTRAP=true``.
+
+    Development falls back to the fixed demo password. Production never does: it requires
+    ``DEMO_PASSWORD`` (Render generates it) and refuses otherwise, so a hosted instance can never
+    ship with a known password.
+    """
+    if environ.get("DEMO_BOOTSTRAP", "").lower() != "true":
+        return None
+    configured = environ.get("DEMO_PASSWORD", "").strip()
+    if settings.is_production:
+        if len(configured) < 12:
+            raise SystemExit("DEMO_BOOTSTRAP=true in production requires DEMO_PASSWORD (12+ chars)")
+        return configured
+    return configured or DEMO_PASSWORD
+
+
+async def ensure_people(session: AsyncSession, password: str = DEMO_PASSWORD) -> Demo:
     settings = get_settings()
     passwords = PasswordService(settings)
     organization = (
@@ -153,9 +174,7 @@ async def ensure_people(session: AsyncSession) -> Demo:
     for email, full_name, role in DEMO_USERS:
         user = (await session.execute(select(User).where(User.email == email))).scalar_one_or_none()
         if user is None:
-            user = User(
-                email=email, full_name=full_name, hashed_password=passwords.hash(DEMO_PASSWORD)
-            )
+            user = User(email=email, full_name=full_name, hashed_password=passwords.hash(password))
             session.add(user)
             await session.flush()
             logger.info("Created user %s (%s)", email, role.value)
@@ -577,7 +596,7 @@ async def reset_demo_organization(session: AsyncSession) -> None:
     ).scalar_one_or_none()
     if organization is None:
         return
-    storage = get_storage()
+    storage = get_storage(session=session)
     keys = (
         await session.execute(
             select(Document.storage_key).where(Document.organization_id == organization.id)
@@ -649,6 +668,21 @@ async def _finish_pending(session: AsyncSession, demo: Demo, request: OperationR
         await decide(session, demo, request, approve=False, reason=reason)
 
 
+async def bootstrap() -> None:
+    """Boot-time variant: demo organisation + users only, password from the environment."""
+    settings = get_settings()
+    password = bootstrap_password(settings, os.environ)
+    if password is None:
+        logger.info("DEMO_BOOTSTRAP is not enabled; nothing to do")
+        return
+    async with get_sessionmaker()() as session:
+        await ensure_people(session, password)
+    print("Demo organisation ready:", DEMO_ORG_NAME)
+    for email, _, role in DEMO_USERS:
+        print(f"  {role.value:<9}: {email}")
+    print("  Password : " + ("set via DEMO_PASSWORD" if settings.is_production else password))
+
+
 async def seed(*, reset: bool = False) -> None:
     settings = get_settings()
     if settings.is_production:
@@ -696,16 +730,19 @@ async def seed(*, reset: bool = False) -> None:
 def main() -> None:
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s: %(message)s")
     logging.getLogger("httpx").setLevel(logging.WARNING)
-    reset = "--reset" in sys.argv[1:]
+    args = sys.argv[1:]
     try:
-        asyncio.run(_run(reset=reset))
+        asyncio.run(_run(reset="--reset" in args, bootstrap_only="--bootstrap" in args))
     except KeyboardInterrupt:  # pragma: no cover
         sys.exit(130)
 
 
-async def _run(*, reset: bool) -> None:
+async def _run(*, reset: bool, bootstrap_only: bool) -> None:
     try:
-        await seed(reset=reset)
+        if bootstrap_only:
+            await bootstrap()
+        else:
+            await seed(reset=reset)
     finally:
         await dispose_engine()
 

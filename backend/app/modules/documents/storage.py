@@ -1,4 +1,9 @@
-"""Private object storage behind a small interface (S3/MinIO in real deployments, memory in tests)."""
+"""Private object storage behind a small interface.
+
+Backends: S3-compatible buckets (MinIO locally, R2/B2/AWS in production), PostgreSQL rows
+(``STORAGE_BACKEND=database`` — for hosts without object storage such as Render's free tier)
+and memory (tests).
+"""
 
 from __future__ import annotations
 
@@ -6,6 +11,8 @@ import asyncio
 import logging
 from abc import ABC, abstractmethod
 from typing import Any
+
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import Settings, get_settings
 from app.core.exceptions import AppError, NotFoundError
@@ -147,15 +154,73 @@ class S3Storage(StorageBackend):
             return False
 
 
+class DatabaseStorage(StorageBackend):
+    """Objects as rows in ``stored_objects``, inside the caller's transaction.
+
+    A document's bytes and its metadata row therefore commit (or roll back) together. Suitable for
+    demos and small teams on hosts without object storage; the free PostgreSQL tiers hold roughly
+    a thousand typical receipts or a few dozen large scans.
+    """
+
+    def __init__(self, session: AsyncSession) -> None:
+        self.session = session
+
+    async def put(self, key: str, data: bytes, content_type: str) -> None:
+        from app.modules.documents.models import StoredObject
+
+        existing = await self.session.get(StoredObject, key)
+        if existing is None:
+            self.session.add(
+                StoredObject(key=key, content_type=content_type, size_bytes=len(data), data=data)
+            )
+        else:
+            existing.content_type = content_type
+            existing.size_bytes = len(data)
+            existing.data = data
+        await self.session.flush()
+
+    async def get(self, key: str) -> bytes:
+        from app.modules.documents.models import StoredObject
+
+        stored = await self.session.get(StoredObject, key)
+        if stored is None:
+            raise NotFoundError("Stored object not found", code="object_not_found")
+        return bytes(stored.data)
+
+    async def delete(self, key: str) -> None:
+        from app.modules.documents.models import StoredObject
+
+        stored = await self.session.get(StoredObject, key)
+        if stored is not None:
+            await self.session.delete(stored)
+            await self.session.flush()
+
+    async def exists(self, key: str) -> bool:
+        from app.modules.documents.models import StoredObject
+
+        return await self.session.get(StoredObject, key) is not None
+
+
 _storage: StorageBackend | None = None
 
 
-def get_storage(settings: Settings | None = None) -> StorageBackend:
-    """Process-wide storage backend. Tests install ``MemoryStorage`` via ``set_storage``."""
+def get_storage(
+    settings: Settings | None = None, session: AsyncSession | None = None
+) -> StorageBackend:
+    """Storage backend for the configured mode.
+
+    S3 and memory backends are process-wide singletons; the database backend is bound to the
+    caller's session. Tests install ``MemoryStorage`` via ``set_storage``.
+    """
     global _storage  # noqa: PLW0603
-    if _storage is None:
-        settings = settings or get_settings()
-        _storage = MemoryStorage() if settings.is_test else S3Storage(settings)
+    if _storage is not None:
+        return _storage
+    settings = settings or get_settings()
+    if settings.storage_backend == "database":
+        if session is None:
+            raise RuntimeError("STORAGE_BACKEND=database needs a database session")
+        return DatabaseStorage(session)
+    _storage = MemoryStorage() if settings.is_test else S3Storage(settings)
     return _storage
 
 

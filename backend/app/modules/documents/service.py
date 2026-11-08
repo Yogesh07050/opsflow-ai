@@ -39,7 +39,7 @@ class DocumentService:
     ) -> None:
         self.session = session
         self.settings = settings or get_settings()
-        self.storage = storage or get_storage(self.settings)
+        self.storage = storage or get_storage(self.settings, session)
         self.audit = AuditService(session)
 
     # ── Access helpers ───────────────────────────────────────────────────────

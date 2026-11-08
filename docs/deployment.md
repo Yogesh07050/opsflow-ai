@@ -5,7 +5,7 @@ Three supported shapes, all driven by the same images and environment variables:
 | Shape | When | Entry point |
 | --- | --- | --- |
 | [Local Docker Compose](#local-docker-compose) | development, demos on a laptop | `docker compose up -d --build` |
-| [Render](#render) | hosted demo / small production without servers to manage | `render.yaml` Blueprint |
+| [Render](#render) | hosted demo on free plans, nothing to configure but the AI key | `render.yaml` Blueprint / Deploy button |
 | [Single host, production Compose](#production-single-host-docker-compose) | VPS with TLS | `docker-compose.prod.yml` |
 
 The application never bakes secrets into images: AI keys, database and storage credentials come
@@ -55,52 +55,48 @@ Compose overrides the service hostnames for containers, so the same file works i
 
 ## Render
 
-`render.yaml` at the repository root is a Render Blueprint. In the Render dashboard choose
-**New → Blueprint**, point it at the repository, and Render provisions:
+`render.yaml` at the repository root is a Render Blueprint, validated against Render's published
+schema. Everything runs on free plans and the only value you enter is your Groq key.
 
 | Render resource | Name | Notes |
 | --- | --- | --- |
-| PostgreSQL (free) | `opsflow-db` | `DATABASE_URL` is injected; the app converts `postgres://…?sslmode=require` to the asyncpg form |
-| Key Value (free) | `opsflow-redis` | one `REDIS_URL` serves cache, Celery broker and results (`rediss://` TLS handled) |
-| Web service (Docker, free) | `opsflow-api` | `backend/Dockerfile`, command `/app/docker/start-api.sh`, binds Render's `PORT`, runs migrations on boot, health check `/api/health`. `EMBEDDED_WORKER=true` runs the Celery worker + beat inside the same container because Render has no free background workers |
-| Static site (free) | `opsflow-web` | `npm ci && npm run build` in `frontend/`, publishes `frontend/dist`; rewrites `/api/*` to the API so cookies stay first-party and `/*` to `index.html` |
+| PostgreSQL (free) | `opsflow-db` | application data **and** uploaded documents (`STORAGE_BACKEND=database` stores files as binary rows, so no bucket is needed) |
+| Key Value (free) | `opsflow-redis` | one `REDIS_URL` serves Celery broker/results and rate limits |
+| Web service (Docker, free) | `opsflow-api` | `backend/Dockerfile`, command `/app/docker/start-api.sh`; on boot: migrations → demo organisation (`DEMO_BOOTSTRAP=true`, password generated into `DEMO_PASSWORD`) → uvicorn + embedded Celery worker/beat (`EMBEDDED_WORKER=true`) |
+| Static site (free) | `opsflow-web` | `npm ci && npm run build` in `frontend/`, publishes `frontend/dist`; rewrites `/api/*` to the API (first-party cookies) and `/*` to `index.html` |
 
-The Blueprint is validated against Render's published schema (`render.com/schema/render.yaml.json`).
-As written it costs nothing. Free web services sleep after 15 minutes idle (the first request then
-takes 30–60 s), the free PostgreSQL expires after 30 days and the free Key Value instance is not
-persistent — fine for a demo, not for daily use.
+### Your part
 
-### Before the first deploy
+1. Click **Deploy to Render** in the README (or New → Blueprint → this repository).
+2. Paste your `GROQ_API_KEY` when asked and click **Apply**. The first build takes a few minutes.
+3. Open the `opsflow-api` service → **Environment** → reveal `DEMO_PASSWORD`.
+4. Open the `opsflow-web` URL and sign in as `owner@acme.demo` (or `admin@`, `manager@`,
+   `employee@acme.demo`) with that password. Change passwords or invite real people from
+   Settings → Members.
+5. Optional: set the GitHub repository variable `RENDER_URL` to the API URL so the
+   `keep-awake` workflow pings it every ten minutes and the site stays responsive.
+6. Optional demo history (ten requests at every stage, processed by the real pipeline):
+   `opsflow-api` → **Shell** → `APP_ENV=development python -m app.seed` (about ten minutes on
+   Groq's free tier).
 
-1. **Object storage.** Render has no S3. Create a private bucket on any S3-compatible service
-   (AWS S3, Cloudflare R2, Backblaze B2, Wasabi) and note the endpoint, region, access key and secret.
-2. **AI provider key.** Groq by default (`GROQ_API_KEY`); or switch `AI_PROVIDER` to `openai`, `xai`
-   or `anthropic` and set the matching key.
-3. **Service names / URLs.** Render exposes each service at `https://<name>.onrender.com`. The
-   Blueprint assumes `opsflow-api` and `opsflow-web`; if those names are taken Render appends a suffix
-   — then update `FRONTEND_URL`, `CORS_ORIGINS` (api + worker) and the `/api/*` rewrite destination
-   (web) to the actual hostnames before or right after the first deploy.
+If Render renames `opsflow-api` or `opsflow-web` (names are global), update `FRONTEND_URL`,
+`CORS_ORIGINS` and the `/api/*` rewrite destination to the real hostnames and redeploy.
 
-### Deploy
+### Free-tier behaviour
 
-1. Create the Blueprint; Render asks for the `sync: false` variables — enter `GROQ_API_KEY`,
-   `S3_ENDPOINT_URL`, `S3_ACCESS_KEY`, `S3_SECRET_KEY`. `SECRET_KEY` and `ENCRYPTION_KEY` are generated.
-2. Wait for `opsflow-db` and `opsflow-redis`, then the API (migrations run in its start script), the
-   worker and the static site.
-3. Verify: `https://opsflow-api.onrender.com/api/health/ready` → `{"status":"ok", …}`; open
-   `https://opsflow-web.onrender.com`, register, create an organisation.
-4. Optional demo data: open the API service's **Shell** tab and run
-   `APP_ENV=development python -m app.seed` (the seed refuses to run with `APP_ENV=production`;
-   overriding it for this one command is deliberate and only affects the shell session). Use the
-   demo users listed in the README.
-5. E-mail: production never falls back to a sandbox relay. Configure an SMTP integration in
-   **Settings → Integrations** (tested with a real message) or set `SMTP_HOST`/`SMTP_PORT`/
-   `SMTP_USERNAME`/`SMTP_PASSWORD`/`SMTP_FROM_EMAIL` on both services.
+- The web service sleeps after 15 idle minutes; the first request afterwards takes 30–60 s.
+  The keep-awake workflow prevents that while `RENDER_URL` is set.
+- The free PostgreSQL instance expires after 30 days (Render e-mails a warning); upgrade to
+  `basic-256mb` to keep the data. The free Key Value instance is not persistent, which is safe:
+  queued work only exists while the service is awake and every step is idempotent.
+- Documents stored in PostgreSQL count against the 1 GB free database; roughly a thousand
+  receipts or a few dozen large scans.
+- Groq's free tier allows 8,000 tokens per minute; a request with a document takes about a minute.
 
-### Render specifics
+### Upgrade path (always-on, more capacity)
 
-- **Upgrade path (no sleeping, separate worker).** Set `opsflow-api` to `plan: 0.5c-512mb`,
-  remove the `EMBEDDED_WORKER` variable, and add a worker service (about $7/month each):
+- `opsflow-api`: `plan: 0.5c-512mb` (about $7/month) removes sleeping; remove `EMBEDDED_WORKER`
+  and add a worker service:
 
   ```yaml
     - type: worker
@@ -118,6 +114,8 @@ persistent — fine for a demo, not for daily use.
           value: production
         - key: RUN_MIGRATIONS
           value: "false"
+        - key: STORAGE_BACKEND
+          value: database
         - key: SECRET_KEY
           fromService: { type: web, name: opsflow-api, envVarKey: SECRET_KEY }
         - key: ENCRYPTION_KEY
@@ -128,18 +126,12 @@ persistent — fine for a demo, not for daily use.
           fromDatabase: { name: opsflow-db, property: connectionString }
         - key: REDIS_URL
           fromService: { type: keyvalue, name: opsflow-redis, property: connectionString }
-        # plus S3_*, FRONTEND_URL, AI_PROVIDER, GROQ_MODEL, SMTP_HOST as on the API
   ```
 
-  Upgrade the data stores too (`basic-256mb` PostgreSQL, `starter` Key Value) for persistence.
-- **Scaling.** `WEB_CONCURRENCY` (uvicorn workers) and `CELERY_CONCURRENCY` are plain env vars (keep both at 1 while the worker is embedded on a free instance).
-  Keep `RUN_MIGRATIONS=true` on a single API instance, or set it to `false` and run
-  `alembic upgrade head` from the Shell as a release step when scaling out.
-- **Custom domain.** Add it to `opsflow-web`, then set `FRONTEND_URL` and `CORS_ORIGINS` to the new
-  origin. The API can stay on its `onrender.com` hostname because the browser only talks to the
-  frontend origin.
-- **Logs / health.** Render's log stream shows request IDs; `/api/health/ready` reports database and
-  Redis state. Webhook delivery and e-mail outcomes are visible in **Settings → Integrations**.
+- Object storage: set `STORAGE_BACKEND=s3` plus the `S3_*` variables for any S3-compatible
+  bucket (Cloudflare R2 has a free tier); existing rows in `stored_objects` can be copied over.
+- Data stores: `basic-256mb` PostgreSQL and `starter` Key Value for persistence.
+- Custom domain: add it to `opsflow-web`, then set `FRONTEND_URL` and `CORS_ORIGINS`.
 
 ## Production (single host, Docker Compose)
 

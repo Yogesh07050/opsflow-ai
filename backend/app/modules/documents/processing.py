@@ -46,7 +46,7 @@ class DocumentProcessor:
     ) -> None:
         self.session = session
         self.settings = settings or get_settings()
-        self.storage = storage or get_storage(self.settings)
+        self.storage = storage or get_storage(self.settings, session)
         self.intelligence = intelligence or DocumentIntelligenceService(
             AIRecorder(session, settings=self.settings)
         )

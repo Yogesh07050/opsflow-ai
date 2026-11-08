@@ -7,10 +7,21 @@ from datetime import datetime
 from enum import StrEnum
 from typing import TYPE_CHECKING, Any
 
-from sqlalchemy import BigInteger, ForeignKey, Index, Integer, String, Text
+from sqlalchemy import (
+    BigInteger,
+    DateTime,
+    ForeignKey,
+    Index,
+    Integer,
+    LargeBinary,
+    String,
+    Text,
+    func,
+)
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
+from app.core.time import utcnow
 from app.database.base import Base, TimestampMixin, UUIDPrimaryKeyMixin, enum_column
 
 if TYPE_CHECKING:
@@ -91,4 +102,22 @@ class Document(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     uploaded_by: Mapped[User] = relationship(foreign_keys=[uploaded_by_user_id])
     extractions: Mapped[list[AIExtraction]] = relationship(
         back_populates="document", order_by="AIExtraction.created_at"
+    )
+
+
+class StoredObject(Base):
+    """Document bytes kept in PostgreSQL when ``STORAGE_BACKEND=database`` (no bucket available).
+
+    Keys are the same opaque ``storage_key`` values the S3 backend uses, so switching backends is a
+    configuration change plus a one-off copy.
+    """
+
+    __tablename__ = "stored_objects"
+
+    key: Mapped[str] = mapped_column(String(512), primary_key=True)
+    content_type: Mapped[str] = mapped_column(String(100), nullable=False)
+    size_bytes: Mapped[int] = mapped_column(BigInteger, nullable=False)
+    data: Mapped[bytes] = mapped_column(LargeBinary, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utcnow, server_default=func.now(), nullable=False
     )

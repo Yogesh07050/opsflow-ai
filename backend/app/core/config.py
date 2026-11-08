@@ -121,6 +121,9 @@ class Settings(BaseSettings):
     celery_result_backend: str | None = None
 
     # ── Object storage ─────────────────────────────────────────────────────
+    # "s3": any S3-compatible bucket (MinIO locally). "database": documents are stored as
+    # binary rows in PostgreSQL — no bucket needed (used on Render's free tier).
+    storage_backend: Literal["s3", "database"] = "s3"
     s3_endpoint_url: str = "http://localhost:9100"
     s3_access_key: str = "opsflow"
     s3_secret_key: str = "opsflow-storage-secret"

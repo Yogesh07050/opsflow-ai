@@ -45,5 +45,10 @@ if [ "${RUN_MIGRATIONS:-false}" = "true" ]; then
     alembic upgrade head
 fi
 
+if [ "${DEMO_BOOTSTRAP:-false}" = "true" ]; then
+    echo "[entrypoint] ensuring the demo organisation exists ..."
+    python -m app.seed --bootstrap
+fi
+
 echo "[entrypoint] starting: $*"
 exec "$@"
